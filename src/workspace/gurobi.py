@@ -7,17 +7,18 @@ from pathlib import Path
 
 import numpy as np
 import pandas as pd
-from src.agents.dqn_agent import DoubleDQNAgent
-from src.baselines.gurobi_solver import solve_assignment
-from src.instances import build_flight_pool, build_planes, generate_random_flights
-from src.utils.envs import AirlineEnv
-from src.utils.training_engine import (
+
+from src.config import MODEL_HYPERPARAMS, MODEL_TRAINING_PARAMS, REWARD_CONFIG
+from src.data_prep.common import build_flight_pool, build_planes
+from src.data_prep.synthetic import generate_random_flights
+from src.experts.gurobi import solve_assignment
+from src.rl.agent import DoubleDQNAgent
+from src.rl.env import AirlineEnv
+from src.rl.training_engine import (
     initialize_agent,
     reset_agent_exploration,
     train_dqn_iteration,
 )
-
-from src.config import MODEL_HYPERPARAMS, MODEL_TRAINING_PARAMS, REWARD_CONFIG
 from src.utils.dist import create_dist_dict_from_airports
 
 SCRIPT_DIR = str(Path.cwd())  # str(Path(__file__).resolve().parent)

@@ -35,10 +35,10 @@ import time
 from pathlib import Path
 
 import pandas as pd
-from src.instances import build_flight_pool, build_planes
-from src.utils.envs import AirlineEnv, ClosestPlaneGreedySolver
 
 from src.config import REWARD_CONFIG
+from src.data_prep.common import build_flight_pool, build_planes
+from src.rl.env import AirlineEnv, ClosestPlaneGreedySolver
 from src.utils.dist import create_dist_dict_from_airports
 from src.utils.seeding import set_seed
 
@@ -280,11 +280,11 @@ def vns(env: AirlineEnv, initial: list[int], time_limit_s: float, seed: int | No
 
 if __name__ == "__main__":
     set_seed(SEED)
-    TRAINING_DATA_DIR = PROJECT_ROOT / "data" / "training"
+    TRAINING_DATA_DIR = PROJECT_ROOT / "data" / "A1_6088570" / "A01_6088570"
     flights_df = pd.read_csv(TRAINING_DATA_DIR / "flights.csv")
     itineraries_df = pd.read_csv(TRAINING_DATA_DIR / "itineraries.csv")
     aircraft_df = pd.read_csv(TRAINING_DATA_DIR / "aircraft.csv").drop_duplicates(
-        subset="fixed_cost  hourly_cost initial_airport  seats  speed".split(),
+        subset=["fixed_cost", "hourly_cost", "initial_airport", "seats", "speed"]
     )
 
     flights = build_flight_pool(
@@ -318,8 +318,8 @@ if __name__ == "__main__":
     gurobi_plan = None
 
     if RUN_GUROBI:
-        from src.baselines import BaselineSolverError
-        from src.baselines.gurobi_solver import solve_assignment
+        from src.experts import BaselineSolverError
+        from src.experts.gurobi import solve_assignment
 
         try:
             gurobi_start = time.perf_counter()

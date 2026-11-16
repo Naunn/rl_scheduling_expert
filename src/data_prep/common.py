@@ -7,6 +7,9 @@ import random
 
 import pandas as pd
 
+from src.data_prep.roadef import Instance
+from src.data_prep.synthetic import synthetic_schedule_like
+
 
 def build_flight_pool(flights_df: pd.DataFrame, itineraries_df: pd.DataFrame, empty_flights: bool = True):
     merged = flights_df.merge(itineraries_df, on="flight_id", how="left")
@@ -48,10 +51,6 @@ def build_planes(aircraft_df: pd.DataFrame):
 
 
 """Builds the concrete schedule an experiment trains on, from a loaded ROADEF instance."""
-
-from roadef import Instance
-from synthetic import synthetic_schedule_like
-
 SCHEDULE_TYPES = ("sample", "random", "trap")
 
 
@@ -86,6 +85,7 @@ def build_schedule(
     else:
         raise ValueError(f"Unknown schedule type {schedule_type!r}; expected one of {SCHEDULE_TYPES}")
     return flights, planes, airports, dist_dict
+
 
 def subsample_instance(
     flights: list[dict],

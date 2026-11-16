@@ -7,10 +7,9 @@ flights/255 aircraft) rather than something to synthesize.
 
 from pathlib import Path
 
-from common import build_flight_pool, build_planes
-from data_main import load_all_clean_data
-
-from utils.dist import create_dist_dict_from_airports
+from src.data_prep.common import build_flight_pool, build_planes
+from src.data_prep.data_main import load_all_clean_data
+from src.utils.dist import create_dist_dict_from_airports
 
 # Root directories (relative to the project root), each holding one ROADEF instance per
 # subdirectory. A1/SA2 are the "A" (smaller) scale; SetB1/SetB2 are the "B" (larger) scale.
