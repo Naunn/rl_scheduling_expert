@@ -7,13 +7,13 @@ from typing import Any
 import numpy as np
 import torch
 
-from rl.env import ClosestPlaneGreedySolver
 from src.config import (
     EARLY_STOPPING_CONFIG,
     MODEL_TRAINING_PARAMS,
     RL_TRAINING_CONFIG,
 )
-from utils.logging import log_checkpoint, log_early_stop, log_progress, logger
+from src.rl.env import ClosestPlaneGreedySolver
+from src.utils.logging import log_checkpoint, log_early_stop, log_progress, logger
 
 
 def get_model_filename(

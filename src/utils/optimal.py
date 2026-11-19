@@ -53,8 +53,8 @@ STEP_COST_CAP = -REWARD_FLOOR  # the env's per-flight reward floor, as a cap on 
 # solver name -> (module, function, display name); modules are imported only when used, so each
 # solver's package is needed only if that solver is selected.
 SOLVERS = {
-    "cplex": ("src.baselines.cplex_solver", "solve_with_cplex", "CPLEX"),
-    "gurobi": ("src.baselines.gurobi_solver", "solve_with_gurobi", "Gurobi"),
+    "cplex": ("src.experts.cplex", "solve_with_cplex", "CPLEX"),
+    "gurobi": ("src.experts.gurobi", "solve_with_gurobi", "Gurobi"),
 }
 
 
@@ -209,7 +209,7 @@ def plan_schedule(env: AirlineEnv, solver: str | None = None) -> SolverPlan:
             raise BaselineSolverError(
                 f"{solver_display_name(solver)} plan disagrees with AirlineEnv: predicted reward "
                 f"{plan.predicted_reward:,.2f}, env gives {actual:,.2f}. If this happens on every schedule, "
-                "AirlineEnv.step() has changed and src/baselines/optimal.py must be updated to match it."
+                "AirlineEnv.step() has changed and src/utils/optimal.py must be updated to match it."
             )
         if len(_PLAN_CACHE) > 256:
             _PLAN_CACHE.clear()

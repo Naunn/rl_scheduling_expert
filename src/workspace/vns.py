@@ -37,9 +37,8 @@ from pathlib import Path
 import pandas as pd
 
 from src.config import REWARD_CONFIG
-from src.data_prep.common import build_flight_pool, build_planes
+from src.data_prep import load_instance, sample
 from src.rl.env import AirlineEnv, ClosestPlaneGreedySolver
-from src.utils.dist import create_dist_dict_from_airports
 from src.utils.seeding import set_seed
 
 SCRIPT_DIR = str(Path.cwd())  # str(Path(__file__).resolve().parent)
@@ -63,9 +62,10 @@ if str(PROJECT_ROOT) not in sys.path:
 # SETTINGS
 # ============================================================================
 SEED = None  # None = new schedule every run
-N = 60  # flights sampled from data/training
+INSTANCE_NAME = "A01_6088570"  # any instance folder under data/
+N = 60  # flights sampled from the ROADEF instance
 P_N = 10  # planes sampled
-VNS_TIME_LIMIT_S = 60  # VNS time budget
+VNS_TIME_LIMIT_S = 10  # VNS time budget
 SWAP_WINDOW_MIN = 240  # local search only swaps flights departing within this many minutes
 RUN_GUROBI = True  # also solve with Gurobi (best plan within GUROBI_TIME_LIMIT_S) for reference
 GUROBI_TIME_LIMIT_S = VNS_TIME_LIMIT_S
@@ -100,10 +100,10 @@ def print_pretty_table(title: str, df: pd.DataFrame, columns: list[str] | None =
     widths = {col: max(len(str(col)), formatted[col].map(len).max()) for col in formatted.columns}
 
     def render_row(values: pd.Series) -> str:
-        return "| " + " | ".join(f"{str(values[col]):<{widths[col]}}" for col in formatted.columns) + " |"
+        return "| " + " | ".join(f"{values[col]!s:<{widths[col]}}" for col in formatted.columns) + " |"
 
     border = "+-" + "-+-".join("-" * widths[col] for col in formatted.columns) + "-+"
-    header = "| " + " | ".join(f"{str(col):<{widths[col]}}" for col in formatted.columns) + " |"
+    header = "| " + " | ".join(f"{col!s:<{widths[col]}}" for col in formatted.columns) + " |"
 
     print(f"\n{title}")
     print(border)
@@ -280,23 +280,8 @@ def vns(env: AirlineEnv, initial: list[int], time_limit_s: float, seed: int | No
 
 if __name__ == "__main__":
     set_seed(SEED)
-    TRAINING_DATA_DIR = PROJECT_ROOT / "data" / "A1_6088570" / "A01_6088570"
-    flights_df = pd.read_csv(TRAINING_DATA_DIR / "flights.csv")
-    itineraries_df = pd.read_csv(TRAINING_DATA_DIR / "itineraries.csv")
-    aircraft_df = pd.read_csv(TRAINING_DATA_DIR / "aircraft.csv").drop_duplicates(
-        subset=["fixed_cost", "hourly_cost", "initial_airport", "seats", "speed"]
-    )
 
-    flights = build_flight_pool(
-        flights_df.sample(N).sort_values("start_min", ascending=True),
-        itineraries_df,
-        empty_flights=True,
-    )
-    fleet = build_planes(aircraft_df.sample(P_N))
-    airports = sorted(
-        {f["origin"] for f in flights} | {f["dest"] for f in flights} | {p["initial_airport"] for p in fleet.values()}
-    )
-    dist_matrix = create_dist_dict_from_airports(airports)
+    flights, fleet, airports, dist_matrix = sample(load_instance(INSTANCE_NAME), N, P_N, SEED)
     env = AirlineEnv(
         flights,
         fleet,

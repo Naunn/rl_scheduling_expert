@@ -1,9 +1,9 @@
 """Checks that the optimal baseline is (1) aligned with AirlineEnv and (2) truly optimal.
 
-    python -m src.baselines.verify_baseline                         # configured solver, 20 cases
-    python -m src.baselines.verify_baseline --solver both           # CPLEX and Gurobi, cross-checked
-    python -m src.baselines.verify_baseline --cases 50 --flights 7 --planes 2
-    python -m src.baselines.verify_baseline --solver both --flights 12 --planes 3 --skip-brute-force
+    python -m src.utils.verify                         # configured solver, 20 cases
+    python -m src.utils.verify --solver both           # CPLEX and Gurobi, cross-checked
+    python -m src.utils.verify --cases 50 --flights 7 --planes 2
+    python -m src.utils.verify --solver both --flights 12 --planes 3 --skip-brute-force
 
 For each case it builds a small schedule (cycling through sample / random / trap, clipping on and
 off, and every 4th case with shrunken planes so under-capacity assignments happen), then for each
@@ -27,14 +27,12 @@ import argparse
 import itertools
 import random
 
-from config import BASELINE_SOLVER_CONFIG
-from data_prep.common import SCHEDULE_TYPES, build_schedule
-from data_prep.roadef import discover_roadef_instances, load_roadef_instance
-from experts import BaselineSolverError
-from rl.env import AirlineEnv
-from utils.experiment_setup import resolve_project_root
-from utils.logging import log_section, logger
-from utils.optimal import SOLVERS, replay_plan, rewards_agree, solve_assignment, solver_display_name
+from src.config import BASELINE_SOLVER_CONFIG
+from src.data_prep import load_instance, sample
+from src.experts import BaselineSolverError
+from src.rl.env import AirlineEnv
+from src.utils.logging import log_section, logger
+from src.utils.optimal import SOLVERS, replay_plan, rewards_agree, solve_assignment, solver_display_name
 
 
 def best_by_enumeration(env: AirlineEnv) -> float:
@@ -66,10 +64,10 @@ def main() -> None:
     if not args.skip_brute_force and n_assignments > 2_000_000:
         parser.error(f"{args.planes}**{args.flights} = {n_assignments:,} assignments is too many to enumerate")
 
-    base = load_roadef_instance(discover_roadef_instances(resolve_project_root())[args.instance])
+    base = load_instance(args.instance)
     names = " + ".join(solver_display_name(s) for s in solvers)
     log_section(f"{names} baseline verification: {args.cases} cases, {args.flights} flights, {args.planes} planes")
-    header = f"  {'case':>4} {'schedule':<8} {'clip':<5} {'best of all':>14}"
+    header = f"  {'case':>4} {'clip':<5} {'best of all':>14}"
     for solver in solvers:
         header += f" | {solver_display_name(solver) + ' predicts':>16} {'env(plan)':>14} {'s':>5}"
     logger.info(header + "  result")
@@ -77,17 +75,14 @@ def main() -> None:
     failures = solver_failures = 0
     for case in range(args.cases):
         random.seed(case)
-        schedule_type = SCHEDULE_TYPES[case % len(SCHEDULE_TYPES)]
         use_clipping = case % 2 == 0
-        flights, planes, airports, dist_dict = build_schedule(
-            base, schedule_type, args.flights, args.planes, n_cities=3, seed=case
-        )
+        flights, planes, airports, dist_dict = sample(base, args.flights, args.planes, seed=case)
         if case % 4 == 1:
             planes = {name: {**cfg, "seats": cfg["seats"] // 3} for name, cfg in planes.items()}
         env = AirlineEnv(flights, planes, dist_dict, airports, args.penalty, use_clipping=use_clipping)
 
         best = None if args.skip_brute_force else best_by_enumeration(env)
-        row = f"  {case:>4} {schedule_type:<8} {use_clipping!s:<5} {'-' if best is None else f'{best:,.2f}':>14}"
+        row = f"  {case:>4} {use_clipping!s:<5} {'-' if best is None else f'{best:,.2f}':>14}"
         problems, plan_rewards = [], []
         for solver in solvers:
             try:

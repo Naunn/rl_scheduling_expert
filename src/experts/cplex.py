@@ -4,14 +4,13 @@ Needs `uv sync --extra cplex`. The free CPLEX edition allows 1000 variables/cons
 flights x 3 planes).
 """
 
-
 from cplex.exceptions import CplexError
 from docplex.mp.model import Model
 from docplex.mp.utils import DOcplexException, DOcplexLimitsExceeded
 
-from experts import BaselineSolverError
-from rl.env import DELAY_PENALTY_CAP
-from utils.optimal import STEP_COST_CAP, AssignmentData, SolverPlan
+from src.experts import BaselineSolverError
+from src.rl.env import DELAY_PENALTY_CAP
+from src.utils.optimal import STEP_COST_CAP, AssignmentData, SolverPlan
 
 # CPLEX MIP status codes (cplex._internal._constants).
 _PROVEN_OPTIMAL = {101, 102}  # CPXMIP_OPTIMAL, CPXMIP_OPTIMAL_TOL (within the 1e-9 mip gap)
@@ -118,6 +117,6 @@ def _solve(data: AssignmentData, use_clipping: bool, time_limit_s: float, requir
 
 def solve_assignment(flights, plane_configs, dist_dict, penalty_per_min, use_clipping, **kwargs) -> SolverPlan:
     """Optimal plan solved with CPLEX (see optimal.solve_assignment for the keyword options)."""
-    from utils.optimal import solve_assignment as solve_with
+    from src.utils.optimal import solve_assignment as solve_with
 
     return solve_with(flights, plane_configs, dist_dict, penalty_per_min, use_clipping, solver="cplex", **kwargs)

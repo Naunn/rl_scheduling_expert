@@ -1,4 +1,4 @@
-"""Per-flight comparison of the optimal CPLEX baseline (src/baselines/cplex_solver.py) with a Double DQN
+"""Per-flight comparison of the optimal CPLEX baseline (src/experts/cplex.py) with a Double DQN
 trained on the same schedule."""
 
 import sys
@@ -8,18 +8,16 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 
-from data_prep.common import build_flight_pool, build_planes
-from data_prep.synthetic import generate_random_flights
-from experts.cplex import solve_assignment
-from rl.agent import DoubleDQNAgent
-from rl.env import AirlineEnv
-from rl.training_engine import (
+from src.config import MODEL_HYPERPARAMS, MODEL_TRAINING_PARAMS, REWARD_CONFIG
+from src.data_prep import load_instance, sample
+from src.experts.cplex import solve_assignment
+from src.rl.agent import DoubleDQNAgent
+from src.rl.env import AirlineEnv
+from src.rl.training_engine import (
     initialize_agent,
     reset_agent_exploration,
     train_dqn_iteration,
 )
-from src.config import MODEL_HYPERPARAMS, MODEL_TRAINING_PARAMS, REWARD_CONFIG
-from src.utils.dist import create_dist_dict_from_airports
 
 SCRIPT_DIR = str(Path.cwd())  # str(Path(__file__).resolve().parent)
 if SCRIPT_DIR in sys.path:
@@ -66,10 +64,10 @@ def print_pretty_table(title: str, df: pd.DataFrame, columns: list[str] | None =
     widths = {col: max(len(str(col)), formatted[col].map(len).max()) for col in formatted.columns}
 
     def render_row(values: pd.Series) -> str:
-        return "| " + " | ".join(f"{str(values[col]):<{widths[col]}}" for col in formatted.columns) + " |"
+        return "| " + " | ".join(f"{values[col]!s:<{widths[col]}}" for col in formatted.columns) + " |"
 
     border = "+-" + "-+-".join("-" * widths[col] for col in formatted.columns) + "-+"
-    header = "| " + " | ".join(f"{str(col):<{widths[col]}}" for col in formatted.columns) + " |"
+    header = "| " + " | ".join(f"{col!s:<{widths[col]}}" for col in formatted.columns) + " |"
 
     print(f"\n{title}")
     print(border)
@@ -135,7 +133,7 @@ def replay_schedule_with_policy(
         plane_configs=fleet,
         dist_dict=dist_dict,
         cities=airports,
-        penalty_per_min=penalty_per_min, # type: ignore
+        penalty_per_min=penalty_per_min,  # type: ignore
         use_clipping=use_clipping,
     )
 
@@ -174,44 +172,6 @@ def replay_schedule_with_policy(
             break
 
     return float(total_reward), pd.DataFrame(rows)
-
-
-def build_schedule_pool(
-    flights_df: pd.DataFrame, itineraries_df: pd.DataFrame, n: int, cities: list[str]
-) -> list[dict]:
-    sampled_flights = flights_df.sample(n).sort_values("start_min", ascending=True)
-    flight_pool = build_flight_pool(sampled_flights, itineraries_df)
-
-    if not flight_pool:
-        return []
-
-    synthetic_flights = generate_random_flights(
-        n=n,
-        cities=cities,
-        start_time_range=(flights_df.start_min.min(), flights_df.arrival_min.max()),
-        pass_range=(
-            itineraries_df.total_passenger_count.min(),
-            itineraries_df.total_passenger_count.max(),
-        ),
-    )
-    synthetic_flights = [
-        {
-            "id": int(f["id"]),
-            "origin": str(f["origin"]).strip().upper(),
-            "dest": str(f["dest"]).strip().upper(),
-            "start": int(f["start"]),
-            "pass": int(f["pass"]),
-            "total_ticket_price": float(
-                np.average(
-                    pd.DataFrame(flight_pool)["total_ticket_price"] / pd.DataFrame(flight_pool)["pass"],
-                    weights=pd.DataFrame(flight_pool)["pass"],
-                )
-                * int(f["pass"])
-            ),
-        }
-        for f in synthetic_flights
-    ]
-    return synthetic_flights
 
 
 def evaluate_schedule_with_env(
@@ -281,7 +241,7 @@ def train_double_dqn_on_schedule(
         plane_configs=fleet,
         dist_dict=dist_dict,
         cities=airports,
-        penalty_per_min=penalty_per_min, # type: ignore
+        penalty_per_min=penalty_per_min,  # type: ignore
         use_clipping=use_clipping,
     )
     agent = initialize_agent(env, DoubleDQNAgent, MODEL_HYPERPARAMS["DOUBLE_DQN"])
@@ -300,30 +260,13 @@ def train_double_dqn_on_schedule(
 
 
 if __name__ == "__main__":
-    TRAINING_DATA_DIR = PROJECT_ROOT / "data" / "training"
-    flights_df = pd.read_csv(TRAINING_DATA_DIR / "flights.csv")
-    itineraries_df = pd.read_csv(TRAINING_DATA_DIR / "itineraries.csv")
-    aircraft_df = pd.read_csv(TRAINING_DATA_DIR / "aircraft.csv").drop_duplicates(
-        subset=["fixed_cost", "hourly_cost", "initial_airport", "seats", "speed"],
-    )
+    INSTANCE_NAME = "A01_6088570"  # any instance folder under data/
+    SEED = None  # None = new schedule every run
 
-    N = 25
+    N = 15
     P_N = 4
 
-    C_N = 4
-    # flights = build_schedule_pool(
-    #     flights_df,
-    #     itineraries_df,
-    #     n=N,
-    #     cities=list(np.random.choice(flights_df.origin.unique(), C_N)),
-    # )
-    flights = build_flight_pool(flights_df.sample(N).sort_values("start_min", ascending=True), itineraries_df)
-
-    fleet = build_planes(aircraft_df.sample(P_N))
-    airports = sorted(
-        {f["origin"] for f in flights} | {f["dest"] for f in flights} | {p["initial_airport"] for p in fleet.values()}
-    )
-    dist_matrix = create_dist_dict_from_airports(airports)
+    flights, fleet, airports, dist_matrix = sample(load_instance(INSTANCE_NAME), N, P_N, SEED)
 
     print_schedule_table(flights, title="PRESCHEDULE")
     print_fleet_table(fleet)

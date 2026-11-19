@@ -13,21 +13,6 @@ from typing import Any
 
 import torch
 
-from experts import BaselineSolverError
-from rl.agent import DoubleDQNAgent, DQNAgent
-from rl.env import (
-    AirlineEnv,
-    ClosestPlaneGreedySolver,
-    DQNSolver,
-    RandomSolver,
-    run_unified_execution,
-)
-from rl.training_engine import (
-    get_model_filename,
-    initialize_agent,
-    reset_agent_exploration,
-    train_dqn_iteration,
-)
 from src.config import (
     AGENT_VARIANT_OVERRIDES,
     BASELINE_SOLVER_CONFIG,
@@ -36,8 +21,23 @@ from src.config import (
     MODEL_TRAINING_PARAMS,
     REWARD_CONFIG,
 )
+from src.experts import BaselineSolverError
+from src.rl.agent import DoubleDQNAgent, DQNAgent
+from src.rl.env import (
+    AirlineEnv,
+    ClosestPlaneGreedySolver,
+    DQNSolver,
+    RandomSolver,
+    run_unified_execution,
+)
+from src.rl.training_engine import (
+    get_model_filename,
+    initialize_agent,
+    reset_agent_exploration,
+    train_dqn_iteration,
+)
 from src.utils.logging import log_subsection, logger
-from utils.optimal import OptimalBaselineSolver, plan_schedule, solver_display_name
+from src.utils.optimal import OptimalBaselineSolver, plan_schedule, solver_display_name
 
 AGENT_CLASSES: dict[str, type] = {"DQN": DQNAgent, "DOUBLE_DQN": DoubleDQNAgent}
 ALGO_LABELS: dict[str, str] = {"DQN": "DQN", "DOUBLE_DQN": "Double DQN"}

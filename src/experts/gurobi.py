@@ -127,6 +127,6 @@ def _solve(data: AssignmentData, use_clipping: bool, time_limit_s: float, requir
 
 def solve_assignment(flights, plane_configs, dist_dict, penalty_per_min, use_clipping, **kwargs) -> SolverPlan:
     """Optimal plan solved with Gurobi (see optimal.solve_assignment for the keyword options)."""
-    from utils.optimal import solve_assignment as solve_with
+    from src.utils.optimal import solve_assignment as solve_with
 
     return solve_with(flights, plane_configs, dist_dict, penalty_per_min, use_clipping, solver="gurobi", **kwargs)
