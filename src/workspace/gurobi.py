@@ -12,9 +12,9 @@ from src.config import REWARD_CONFIG
 from src.data_prep import load_instance, sample
 from src.experts.gurobi import solve_assignment
 from src.rl.training_engine import train_double_dqn_on_schedule
-from utils.eval import evaluate_double_dqn_with_env, evaluate_schedule_with_env
-from utils.prints import print_fleet_table, print_pretty_table, print_schedule_table
-from utils.runtime import resolve_project_root
+from src.utils.eval import evaluate_double_dqn_with_env, evaluate_schedule_with_env
+from src.utils.prints import print_fleet_table, print_pretty_table, print_schedule_table
+from src.utils.runtime import resolve_project_root
 
 SCRIPT_DIR = str(Path.cwd())  # str(Path(__file__).resolve().parent)
 if SCRIPT_DIR in sys.path:

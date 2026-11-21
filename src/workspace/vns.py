@@ -39,8 +39,8 @@ import pandas as pd
 from src.config import REWARD_CONFIG
 from src.data_prep import load_instance, sample
 from src.rl.env import AirlineEnv, ClosestPlaneGreedySolver
-from utils.prints import print_pretty_table
-from utils.runtime import resolve_project_root, set_seed
+from src.utils.prints import print_pretty_table
+from src.utils.runtime import resolve_project_root, set_seed
 
 SCRIPT_DIR = str(Path.cwd())  # str(Path(__file__).resolve().parent)
 if SCRIPT_DIR in sys.path:

@@ -1,4 +1,4 @@
-from utils.experiment_setup import replay_schedule_with_policy
+from src.utils.experiment_setup import replay_schedule_with_policy
 
 
 def evaluate_schedule_with_env(
