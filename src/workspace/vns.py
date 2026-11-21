@@ -39,19 +39,12 @@ import pandas as pd
 from src.config import REWARD_CONFIG
 from src.data_prep import load_instance, sample
 from src.rl.env import AirlineEnv, ClosestPlaneGreedySolver
-from src.utils.seeding import set_seed
+from utils.prints import print_pretty_table
+from utils.runtime import resolve_project_root, set_seed
 
 SCRIPT_DIR = str(Path.cwd())  # str(Path(__file__).resolve().parent)
 if SCRIPT_DIR in sys.path:
     sys.path.remove(SCRIPT_DIR)
-
-
-def resolve_project_root() -> Path:
-    start = Path(__file__).resolve().parent if "__file__" in globals() else Path.cwd()
-    for candidate in [start, *start.parents]:
-        if (candidate / "pyproject.toml").exists() and (candidate / "src").exists():
-            return candidate
-    return start
 
 
 PROJECT_ROOT = resolve_project_root()
@@ -70,48 +63,6 @@ SWAP_WINDOW_MIN = 240  # local search only swaps flights departing within this m
 RUN_GUROBI = True  # also solve with Gurobi (best plan within GUROBI_TIME_LIMIT_S) for reference
 GUROBI_TIME_LIMIT_S = VNS_TIME_LIMIT_S
 # ============================================================================
-
-
-# --- pretty printing (same style as cplex.py / gurobi.py) -------------------------------------------
-def _format_table_value(value: object) -> str:
-    if value is None:
-        return ""
-    if isinstance(value, float):
-        if value.is_integer():
-            return f"{value:,.0f}"
-        return f"{value:,.2f}"
-    return str(value)
-
-
-def print_pretty_table(title: str, df: pd.DataFrame, columns: list[str] | None = None) -> None:
-    frame = df.copy()
-    if columns is not None:
-        frame = frame.loc[:, [col for col in columns if col in frame.columns]]
-
-    if frame.empty:
-        print(f"\n=== {title} ===")
-        print("(no rows)")
-        return
-
-    frame = frame.reset_index(drop=True)
-    frame.insert(0, "#", frame.index + 1)
-    formatted = frame.map(_format_table_value)
-
-    widths = {col: max(len(str(col)), formatted[col].map(len).max()) for col in formatted.columns}
-
-    def render_row(values: pd.Series) -> str:
-        return "| " + " | ".join(f"{values[col]!s:<{widths[col]}}" for col in formatted.columns) + " |"
-
-    border = "+-" + "-+-".join("-" * widths[col] for col in formatted.columns) + "-+"
-    header = "| " + " | ".join(f"{col!s:<{widths[col]}}" for col in formatted.columns) + " |"
-
-    print(f"\n{title}")
-    print(border)
-    print(header)
-    print(border)
-    for _, row in formatted.iterrows():
-        print(render_row(row))
-    print(border)
 
 
 # --- evaluation: the real environment is the objective ---------------------------------------------

@@ -7,12 +7,14 @@ from typing import Any
 import numpy as np
 import torch
 
+from rl.agent import DoubleDQNAgent
 from src.config import (
     EARLY_STOPPING_CONFIG,
+    MODEL_HYPERPARAMS,
     MODEL_TRAINING_PARAMS,
     RL_TRAINING_CONFIG,
 )
-from src.rl.env import ClosestPlaneGreedySolver
+from src.rl.env import AirlineEnv, ClosestPlaneGreedySolver
 from src.utils.logging import log_checkpoint, log_early_stop, log_progress, logger
 
 
@@ -163,3 +165,37 @@ def train_dqn_iteration(
     if verbose:
         logger.info(f"  {label:<20} done in {time.time() - start_time:.1f}s")
     return scores
+
+
+def train_double_dqn_on_schedule(
+    schedule: list[dict],
+    fleet: dict,
+    dist_dict: dict,
+    penalty_per_min: float,
+    use_clipping: bool,
+    n_episodes: int | None = None,
+):
+    airports = sorted(
+        {f["origin"] for f in schedule} | {f["dest"] for f in schedule} | {p["initial_airport"] for p in fleet.values()}
+    )
+    env = AirlineEnv(
+        flights=schedule,
+        plane_configs=fleet,
+        dist_dict=dist_dict,
+        cities=airports,
+        penalty_per_min=penalty_per_min,  # type: ignore
+        use_clipping=use_clipping,
+    )
+    agent = initialize_agent(env, DoubleDQNAgent, MODEL_HYPERPARAMS["DOUBLE_DQN"])
+    episodes = n_episodes or MODEL_TRAINING_PARAMS["DOUBLE_DQN"]["n_episodes"]
+    reset_agent_exploration(agent, episodes, MODEL_HYPERPARAMS["DOUBLE_DQN"])
+    scores = train_dqn_iteration(
+        agent,
+        env,
+        n_episodes=episodes,
+        iteration=1,
+        model_name="DOUBLE_DQN",
+        training_name="cplex_compare",
+        verbose=True,
+    )
+    return agent, scores

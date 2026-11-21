@@ -11,6 +11,7 @@ from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
+import pandas as pd
 import torch
 
 from src.config import (
@@ -43,15 +44,6 @@ AGENT_CLASSES: dict[str, type] = {"DQN": DQNAgent, "DOUBLE_DQN": DoubleDQNAgent}
 ALGO_LABELS: dict[str, str] = {"DQN": "DQN", "DOUBLE_DQN": "Double DQN"}
 
 AgentTable = dict[str, dict[str, Any]]  # agents[variant][algo] -> agent instance
-
-
-def resolve_project_root() -> Path:
-    """Walks up from this file to find the repo root (the directory holding pyproject.toml + src/)."""
-    start = Path(__file__).resolve().parent
-    for candidate in [start, *start.parents]:
-        if (candidate / "pyproject.toml").exists() and (candidate / "src").exists():
-            return candidate
-    return start
 
 
 def _variant_tag(variant: str) -> str:
@@ -305,3 +297,60 @@ def train_agents_on_schedule(
                 torch.save(agent.policy_net.state_dict(), checkpoint_path)
 
     return scores
+
+
+def replay_schedule_with_policy(
+    schedule: list[dict],
+    fleet: dict,
+    dist_dict: dict,
+    action_selector,
+    penalty_per_min: float,
+    use_clipping: bool,
+):
+    airports = sorted(
+        {f["origin"] for f in schedule} | {f["dest"] for f in schedule} | {p["initial_airport"] for p in fleet.values()}
+    )
+    env = AirlineEnv(
+        flights=schedule,
+        plane_configs=fleet,
+        dist_dict=dist_dict,
+        cities=airports,
+        penalty_per_min=penalty_per_min,  # type: ignore
+        use_clipping=use_clipping,
+    )
+
+    total_reward = 0.0
+    rows = []
+    env.reset()
+
+    for flight in schedule:
+        action_idx = action_selector(env, flight)
+        plane_name = env.planes[action_idx]
+        _, reward, done, info = env.step(action_idx)
+        total_reward += reward
+
+        rows.append(
+            {
+                "flight_id": flight["id"],
+                "origin": flight["origin"],
+                "dest": flight["dest"],
+                "start": flight["start"],
+                "passengers": flight["pass"],
+                "plane": plane_name,
+                "reward": float(reward),
+                "cumulative_reward": float(total_reward),
+                "delay_minutes": float(info["delay_minutes"]),
+                "actual_start": float(info["actual_start"]),
+                "arrival_at_dest": float(info["arrival_at_dest"]),
+                "assignment_cost": float(info["assignment_cost"]),
+                "revenue": float(info["revenue"]),
+                "relocation_penalty": float(info["relocation_penalty"]),
+                "delay_penalty": float(info["delay_penalty"]),
+                "capacity_slack_penalty": float(info["capacity_slack_penalty"]),
+            }
+        )
+
+        if done:
+            break
+
+    return float(total_reward), pd.DataFrame(rows)
