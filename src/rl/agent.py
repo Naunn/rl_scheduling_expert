@@ -243,7 +243,7 @@ class DQNAgent:
         self.loss_fn = nn.SmoothL1Loss(reduction="none")
 
         if self.use_expert_bias:
-            self.imitation_loss_fn = nn.CrossEntropyLoss()
+            self.imitation_loss_fn = nn.CrossEntropyLoss(ignore_index=-1)  # -1 = no expert label
         else:
             self.imitation_loss_fn = None
 
@@ -393,7 +393,8 @@ class DQNAgent:
             loss, td_errors = self._compute_weighted_td_loss(current_q, target_q, weights_t)
 
             # Imitation Loss / Expert Bias (Masking Optional)
-            if self.use_expert_bias and self.imitation_loss_fn is not None:
+            # Skip batches without any expert label: CrossEntropy over zero labels is 0/0 = NaN.
+            if self.use_expert_bias and self.imitation_loss_fn is not None and (expert_actions >= 0).any():
                 expert_actions_t = self._to_device_tensor(expert_actions, dtype=torch.long)
 
                 q_for_imitation = (
@@ -471,7 +472,8 @@ class DoubleDQNAgent(DQNAgent):
             loss, td_errors = self._compute_weighted_td_loss(current_q, target_q, weights_t)
 
             # Imitation Loss / Expert Bias (Masking Optional)
-            if self.use_expert_bias and self.imitation_loss_fn is not None:
+            # Skip batches without any expert label: CrossEntropy over zero labels is 0/0 = NaN.
+            if self.use_expert_bias and self.imitation_loss_fn is not None and (expert_actions >= 0).any():
                 expert_actions_t = self._to_device_tensor(expert_actions, dtype=torch.long)
 
                 q_for_imitation = (

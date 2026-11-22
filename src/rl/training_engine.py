@@ -16,6 +16,8 @@ from src.config import (
 from src.rl.agent import DoubleDQNAgent
 from src.rl.env import AirlineEnv, ClosestPlaneGreedySolver
 from src.utils.logging import log_checkpoint, log_early_stop, log_progress, logger
+from src.utils.optimal import OptimalBaselineSolver
+from src.workspace.vns import VNS_TIME_LIMIT_S, plan_reward, policy_plan, vns
 
 
 def get_model_filename(
@@ -65,20 +67,33 @@ def reset_agent_exploration(agent, n_episodes: int, hyperparams: dict):
     agent.epsilon_decay = (min_eps / init_eps) ** (1.0 / int(n_episodes * (2 / 3)))
 
 
-def train_dqn_episode(agent, env) -> float:
-    """Executes a single continuous experience collection phase episode loop step."""
+def train_dqn_episode(agent, env, expert_plan: list[int] | None = None) -> float:
+    """Executes a single continuous experience collection phase episode loop step.
+
+    With expert_plan (plan[i] = plane index for flight i) this is a demonstration episode: the agent
+    flies the expert's plan and every transition is stored with its expert label. Otherwise the agent
+    acts epsilon-greedy and transitions get expert label -1 (no imitation loss for them).
+
+    Alternatives considered (not implemented):
+      A. Hint while on-plan: label the agent's own episodes with expert_plan[i] until its first
+         deviation, -1 after (the plan is stale once the fleet state differs from the plan's).
+      C. DAgger-style: after a deviation, re-solve the remaining flights from the current fleet
+         state and label with that (always-correct labels, but one solve per deviation).
+    """
     state_tuple = env.get_vector_state(env.reset())
     action_mask = env.get_action_mask() if agent.use_action_masking else None
-    expert_solver = ClosestPlaneGreedySolver() if agent.use_expert_bias else None
     done, episode_reward, scale = False, 0.0, RL_TRAINING_CONFIG["dqn_reward_scale"]
 
     while not done:
-        expert_action = expert_solver.choose_action(state_tuple, env) if expert_solver is not None else -1
-        action = agent.choose_action(
-            state_tuple,
-            action_mask=action_mask,
-            use_epsilon=True,
-        )
+        if expert_plan is not None:
+            action = expert_action = expert_plan[env.current_f_idx]
+        else:
+            expert_action = -1
+            action = agent.choose_action(
+                state_tuple,
+                action_mask=action_mask,
+                use_epsilon=True,
+            )
         next_raw_state, reward, done, _ = env.step(action)
         next_state_tuple = env.get_vector_state(next_raw_state)
         next_action_mask = env.get_action_mask(next_raw_state) if agent.use_action_masking else None
@@ -132,7 +147,34 @@ def train_dqn_iteration(
     patience_counter = 0
     cfg = EARLY_STOPPING_CONFIG
 
+    # Expert schedule for demonstration episodes, solved once per iteration (RL_TRAINING_CONFIG["expert"]).
+    expert_plan = None
+    if agent.use_expert_bias:
+        expert = RL_TRAINING_CONFIG["expert"]
+        expert_plan = policy_plan(
+            train_env, OptimalBaselineSolver() if expert == "optimal" else ClosestPlaneGreedySolver()
+        )
+        if expert == "vns":  # VNS is a local search: it improves the greedy plan, it can't start from nothing
+            expert_plan, _, _ = vns(train_env, expert_plan, VNS_TIME_LIMIT_S, seed=None)
+    demo_every = int(RL_TRAINING_CONFIG["expert_demo_every"])
+
+    if verbose:
+        expert_info = (
+            f"expert {RL_TRAINING_CONFIG['expert']} (reward {plan_reward(train_env, expert_plan):,.0f}, "
+            f"demo every {demo_every} eps, weight {agent.expert_bias_weight})"
+            if expert_plan is not None
+            else "expert off"
+        )
+        logger.info(
+            f"  {label:<20} {type(agent).__name__} | attention {agent.policy_net.use_attention} | "
+            f"masking {agent.use_action_masking} | lr {agent.optimizer.param_groups[0]['lr']} | "
+            f"gamma {agent.gamma} | batch {agent.batch_size} | tau {agent.tau} | {expert_info}"
+        )
+
     for ep in range(1, n_episodes + 1):
+        if expert_plan is not None and (ep - 1) % demo_every == 0:
+            train_dqn_episode(agent, train_env, expert_plan)  # demo reward is the expert's, not the agent's
+            continue
         scores.append(train_dqn_episode(agent, train_env))
 
         if early_stopping and len(scores) >= cfg["rolling_window_size"]:

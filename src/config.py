@@ -69,8 +69,10 @@ DISRUPTION_ACTIONS_CONFIG: dict[str, Any] = {
     "replace_airport_method": "closest",
 }
 
-RL_TRAINING_CONFIG: dict[str, float] = {
+RL_TRAINING_CONFIG: dict[str, Any] = {
     "dqn_reward_scale": 0.001,
+    "expert": "vns",  # schedule replayed in demo episodes: "greedy" | "vns" | "optimal" (Gurobi/CPLEX)
+    "expert_demo_every": 5,  # with use_expert_bias, every 5th episode replays the VNS plan
 }
 
 REWARD_CONFIG: dict[str, Any] = {

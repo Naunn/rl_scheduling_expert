@@ -31,7 +31,7 @@ if str(PROJECT_ROOT) not in sys.path:
 # ============================================================================
 INSTANCE_NAME = "A01_6088570"  # any instance folder under data/
 SEED = None  # None = new schedule every run
-N = 10  # flights sampled from the instance
+N = 150  # flights sampled from the instance
 P_N = 10  # planes sampled
 N_EPISODES = 500  # Double DQN training episodes
 # ============================================================================
