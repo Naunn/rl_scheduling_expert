@@ -28,7 +28,7 @@ import itertools
 import random
 
 from src.config import BASELINE_SOLVER_CONFIG
-from src.data_prep import load_instance, sample
+from src.data_prep import load_instance, random_sample
 from src.experts import BaselineSolverError
 from src.rl.env import AirlineEnv
 from src.utils.logging import log_section, logger
@@ -76,7 +76,7 @@ def main() -> None:
     for case in range(args.cases):
         random.seed(case)
         use_clipping = case % 2 == 0
-        flights, planes, airports, dist_dict = sample(base, args.flights, args.planes, seed=case)
+        flights, planes, airports, dist_dict = random_sample(base, args.flights, args.planes, seed=case)
         if case % 4 == 1:
             planes = {name: {**cfg, "seats": cfg["seats"] // 3} for name, cfg in planes.items()}
         env = AirlineEnv(flights, planes, dist_dict, airports, args.penalty, use_clipping=use_clipping)

@@ -37,7 +37,7 @@ from pathlib import Path
 import pandas as pd
 
 from src.config import REWARD_CONFIG
-from src.data_prep import load_instance, sample
+from src.data_prep import load_instance, random_sample
 from src.rl.env import AirlineEnv, ClosestPlaneGreedySolver
 from src.utils.prints import print_pretty_table
 from src.utils.runtime import resolve_project_root, set_seed
@@ -232,7 +232,7 @@ def vns(env: AirlineEnv, initial: list[int], time_limit_s: float, seed: int | No
 if __name__ == "__main__":
     set_seed(SEED)
 
-    flights, fleet, airports, dist_matrix = sample(load_instance(INSTANCE_NAME), N, P_N, SEED)
+    flights, fleet, airports, dist_matrix = random_sample(load_instance(INSTANCE_NAME), N, P_N, SEED)
     env = AirlineEnv(
         flights,
         fleet,

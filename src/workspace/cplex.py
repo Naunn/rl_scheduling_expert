@@ -9,7 +9,7 @@ import numpy as np
 import pandas as pd
 
 from src.config import REWARD_CONFIG
-from src.data_prep import load_instance, sample
+from src.data_prep import load_instance, random_sample
 from src.experts.cplex import solve_assignment
 from src.rl.training_engine import train_double_dqn_on_schedule
 from src.utils.eval import evaluate_double_dqn_with_env, evaluate_schedule_with_env
@@ -33,7 +33,7 @@ if __name__ == "__main__":
     N = 15
     P_N = 4
 
-    flights, fleet, airports, dist_matrix = sample(load_instance(INSTANCE_NAME), N, P_N, SEED)
+    flights, fleet, airports, dist_matrix = random_sample(load_instance(INSTANCE_NAME), N, P_N, SEED)
 
     print_schedule_table(flights, title="PRESCHEDULE")
     print_fleet_table(fleet)

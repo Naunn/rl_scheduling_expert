@@ -91,7 +91,7 @@ def load_instance(name: str) -> Instance:
     return flights, planes, airports, create_dist_dict_from_airports(airports)
 
 
-def sample(instance: Instance, n_flights: int, n_planes: int, seed: int | None = None) -> Instance:
+def random_sample(instance: Instance, n_flights: int, n_planes: int, seed: int | None = None) -> Instance:
     """Random sub-instance with n_flights flights and n_planes planes (dist stays the full one)."""
     flights, planes, _, dist = instance
     rng = random.Random(seed)

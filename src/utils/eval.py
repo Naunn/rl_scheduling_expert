@@ -33,6 +33,7 @@ def evaluate_double_dqn_with_env(
     dist_dict: dict,
     penalty_per_min: float,
     use_clipping: bool,
+    airports: list[str] | None = None,
 ):
     if hasattr(agent, "policy_net"):
         agent.policy_net.eval()
@@ -49,4 +50,5 @@ def evaluate_double_dqn_with_env(
         action_selector=choose_action,
         penalty_per_min=penalty_per_min,
         use_clipping=use_clipping,
+        airports=airports,
     )

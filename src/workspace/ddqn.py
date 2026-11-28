@@ -11,11 +11,13 @@ import numpy as np
 import pandas as pd
 
 from src.config import REWARD_CONFIG
-from src.data_prep import load_instance, sample
+from src.data_prep import load_instance, random_sample
+from src.rl.env import AirlineEnv, ClosestPlaneGreedySolver
 from src.rl.training_engine import train_double_dqn_on_schedule
 from src.utils.eval import evaluate_double_dqn_with_env
 from src.utils.prints import print_fleet_table, print_pretty_table, print_schedule_table
 from src.utils.runtime import resolve_project_root
+from src.workspace.vns import VNS_TIME_LIMIT_S, plan_breakdown, policy_plan, vns
 
 SCRIPT_DIR = str(Path.cwd())  # str(Path(__file__).resolve().parent)
 if SCRIPT_DIR in sys.path:
@@ -31,14 +33,16 @@ if str(PROJECT_ROOT) not in sys.path:
 # ============================================================================
 INSTANCE_NAME = "A01_6088570"  # any instance folder under data/
 SEED = None  # None = new schedule every run
-N = 150  # flights sampled from the instance
-P_N = 10  # planes sampled
+N = 50  # flights sampled from the instance
+P_N = 5  # planes sampled
 N_EPISODES = 500  # Double DQN training episodes
 # ============================================================================
 
 
 if __name__ == "__main__":
-    flights, fleet, airports, dist_matrix = sample(load_instance(INSTANCE_NAME), N, P_N, SEED)
+    instance = load_instance(INSTANCE_NAME)
+    all_airports = instance[2]  # one fixed airport list, so the model's input size fits every sampled schedule
+    flights, fleet, airports, dist_matrix = random_sample(instance, N, P_N, SEED)
 
     print_schedule_table(flights, title="PRESCHEDULE")
     print_fleet_table(fleet)
@@ -54,13 +58,14 @@ if __name__ == "__main__":
         model_name="DOUBLE_DQN",
         training_name="DDQN",
         n_episodes=N_EPISODES,
+        airports=all_airports,
     )
     train_seconds = time.perf_counter() - train_start
     final_score = float(np.mean(training_scores[-10:])) if training_scores else 0.0
     print(f"\nDouble DQN training time: {train_seconds:.2f}s")
     print(f"Double DQN training score (mean of last 10 eps): {final_score:,.2f}")
 
-    # --- greedy rollout (no exploration) ---
+    # --- check trained policy on same schedule ---
     inference_start = time.perf_counter()
     ddqn_reward, ddqn_breakdown = evaluate_double_dqn_with_env(
         trained_agent,
@@ -69,6 +74,7 @@ if __name__ == "__main__":
         dist_matrix,
         penalty_per_min=REWARD_CONFIG["penalty_per_min"],
         use_clipping=REWARD_CONFIG["train_use_clipping"],
+        airports=all_airports,
     )
     inference_seconds = time.perf_counter() - inference_start
 
@@ -98,3 +104,61 @@ if __name__ == "__main__":
             ]
         ),
     )
+
+    # --- check trained policy on NEW schedule ---
+    # DDQN
+    new_flights, new_fleet, new_airports, new_dist_matrix = random_sample(instance, N, P_N, SEED)
+
+    # Expert as baseline (VNS)
+    env = AirlineEnv(
+        new_flights,
+        new_fleet,
+        new_dist_matrix,
+        new_airports,
+        penalty_per_min=REWARD_CONFIG["penalty_per_min"],
+        use_clipping=REWARD_CONFIG["train_use_clipping"],
+    )
+
+    vns_start = time.perf_counter()
+    greedy_plan = policy_plan(env, ClosestPlaneGreedySolver())  # VNS starting point only
+
+    print(f"\nVNS ({VNS_TIME_LIMIT_S}s budget), improvements:")
+    vns_plan, vns_reward, history = vns(env, greedy_plan, VNS_TIME_LIMIT_S, SEED)
+    vns_seconds = time.perf_counter() - vns_start
+    print(f"  VNS time taken (greedy start + search): {vns_seconds:.2f}s")
+    results = {"VNS": (vns_reward, vns_seconds)}
+
+    vns_breakdown = plan_breakdown(env, vns_plan)
+    print_pretty_table("PER-FLIGHT VNS PLAN", vns_breakdown)
+    print_pretty_table(
+        "TOTAL ENV REWARD",
+        pd.DataFrame(
+            [{"method": name, "reward": float(r), "seconds": round(sec, 2)} for name, (r, sec) in results.items()]
+        ),
+    )
+
+    new_ddqn_reward, new_ddqn_breakdown = evaluate_double_dqn_with_env(
+        trained_agent,
+        new_flights,
+        new_fleet,
+        new_dist_matrix,
+        penalty_per_min=REWARD_CONFIG["penalty_per_min"],
+        use_clipping=REWARD_CONFIG["train_use_clipping"],
+        airports=all_airports,
+    )
+    print_pretty_table(
+        "DOUBLE DQN ASSIGNED (NEW) SCHEDULE",
+        new_ddqn_breakdown,
+        columns=[
+            "flight_id",
+            "origin",
+            "dest",
+            "start",
+            "passengers",
+            "plane",
+            "reward",
+            "delay_minutes",
+            "actual_start",
+        ],
+    )
+    print(f"\nDouble DQN env total reward: {new_ddqn_reward:,.2f}")

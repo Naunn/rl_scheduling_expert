@@ -306,8 +306,9 @@ def replay_schedule_with_policy(
     action_selector,
     penalty_per_min: float,
     use_clipping: bool,
+    airports: list[str] | None = None,
 ):
-    airports = sorted(
+    airports = airports or sorted(
         {f["origin"] for f in schedule} | {f["dest"] for f in schedule} | {p["initial_airport"] for p in fleet.values()}
     )
     env = AirlineEnv(

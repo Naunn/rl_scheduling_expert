@@ -219,8 +219,9 @@ def train_double_dqn_on_schedule(
     model_name: str = "DOUBLE_DQN",
     training_name: str | None = None,
     n_episodes: int | None = None,
+    airports: list[str] | None = None,  # pass the instance's full list to reuse the model on other schedules
 ):
-    airports = sorted(
+    airports = airports or sorted(
         {f["origin"] for f in schedule} | {f["dest"] for f in schedule} | {p["initial_airport"] for p in fleet.values()}
     )
     env = AirlineEnv(
