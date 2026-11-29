@@ -88,7 +88,7 @@ def plan_breakdown(env: AirlineEnv, plan: list[int]) -> pd.DataFrame:
                 "origin": f["origin"],
                 "dest": f["dest"],
                 "start": f["start"],
-                "plane": env.planes[action],
+                "plane": env.action_name(action),
                 "actual_start": info["actual_start"],
                 "delay_min": info["delay_minutes"],
                 "reward": reward,
@@ -203,7 +203,7 @@ def local_search(env: AirlineEnv, plan: list[int], reward: float, n_planes: int)
 def vns(env: AirlineEnv, initial: list[int], time_limit_s: float, seed: int | None) -> tuple[list[int], float, list]:
     """Basic VNS. Returns (best plan, its reward, history of (seconds, reward, neighbourhood) improvements)."""
     rng = random.Random(seed)
-    n_planes = len(env.planes)
+    n_planes = env.n_actions  # includes the cancel action when enabled
     t0 = time.time()
 
     best, best_reward = local_search(env, initial, plan_reward(env, initial), n_planes)

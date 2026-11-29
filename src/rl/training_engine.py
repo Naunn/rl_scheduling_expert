@@ -44,7 +44,7 @@ def initialize_agent(env, agent_cls, hyperparams) -> Any:
     return agent_cls(
         fleet_dim=fleet_dim,
         flight_feature_dim=flight_feature_dim,
-        n_actions=len(env.planes),
+        n_actions=env.n_actions,
         lr=hyperparams["lr"],
         gamma=hyperparams["gamma"],
         epsilon=hyperparams["init_epsilon"],
@@ -128,6 +128,7 @@ def train_dqn_iteration(
     training_name: str | None = None,
     verbose: bool = True,
     checkpoint_dir: Path | None = None,
+    expert_plan: list[int] | None = None,  # given: used as-is instead of solving one on train_env
 ) -> list[float]:
     """Runs one training iteration of n_episodes; returns the per-episode rewards.
 
@@ -148,8 +149,9 @@ def train_dqn_iteration(
     cfg = EARLY_STOPPING_CONFIG
 
     # Expert schedule for demonstration episodes, solved once per iteration (RL_TRAINING_CONFIG["expert"]).
-    expert_plan = None
-    if agent.use_expert_bias:
+    if not agent.use_expert_bias:
+        expert_plan = None
+    elif expert_plan is None:
         expert = RL_TRAINING_CONFIG["expert"]
         expert_plan = policy_plan(
             train_env, OptimalBaselineSolver() if expert == "optimal" else ClosestPlaneGreedySolver()

@@ -80,6 +80,8 @@ REWARD_CONFIG: dict[str, Any] = {
     "eval_use_clipping": True,
     "final_eval_use_clipping": True,
     "penalty_per_min": 150,
+    # Extra action index len(planes) = cancel the flight (AirlineEnv). Gurobi/CPLEX don't model it.
+    "allow_cancel": True,
 }
 
 EARLY_STOPPING_CONFIG: dict[str, Any] = {

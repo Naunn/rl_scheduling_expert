@@ -326,7 +326,7 @@ def replay_schedule_with_policy(
 
     for flight in schedule:
         action_idx = action_selector(env, flight)
-        plane_name = env.planes[action_idx]
+        plane_name = env.action_name(action_idx)
         _, reward, done, info = env.step(action_idx)
         total_reward += reward
 

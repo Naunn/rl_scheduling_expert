@@ -92,7 +92,10 @@ def load_instance(name: str) -> Instance:
 
 
 def random_sample(instance: Instance, n_flights: int, n_planes: int, seed: int | None = None) -> Instance:
-    """Random sub-instance with n_flights flights and n_planes planes (dist stays the full one)."""
+    """
+    Randomly sampled (without replacement) sub-instance with n_flights flights and n_planes planes (dist stays the full one).
+    Note: sampled flights are sorted by start time, but the sampled planes are not sorted.
+    """
     flights, planes, _, dist = instance
     rng = random.Random(seed)
     flights = sorted(rng.sample(flights, min(n_flights, len(flights))), key=lambda f: f["start"])

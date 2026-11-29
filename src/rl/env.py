@@ -5,6 +5,7 @@ from typing import Any
 
 import numpy as np
 
+from src.config import REWARD_CONFIG
 from src.utils.logging import log_subsection, logger
 
 # Reward-function constants. The exact CPLEX model (src/workspace/cplex.py) imports these, so any
@@ -13,6 +14,7 @@ DEFAULT_DIST_KM = 500.0  # distance assumed for airport pairs missing from dist_
 RELOCATION_PENALTY_PER_KM = 0.05
 DELAY_PENALTY_CAP = 20000.0  # per-flight delay penalty cap when use_clipping
 REWARD_FLOOR = -30000.0  # per-flight reward floor when use_clipping
+CANCEL_PENALTY_PER_PAX = 250.0  # passenger compensation for a cancelled flight (its revenue is lost too)
 
 
 def capacity_slack_penalty(flight: dict, seats: float) -> float:
@@ -35,10 +37,14 @@ class AirlineEnv:
         penalty_per_min=5,
         use_clipping=True,
         flight_window_size=16,
+        allow_cancel=None,  # None -> REWARD_CONFIG["allow_cancel"]
     ):
         self.flights = flights
         self.plane_configs = plane_configs
         self.planes = list(plane_configs.keys())
+        self.allow_cancel = REWARD_CONFIG.get("allow_cancel", False) if allow_cancel is None else allow_cancel
+        self.cancel_action = len(self.planes)  # action index meaning "cancel this flight" (when allow_cancel)
+        self.n_actions = len(self.planes) + int(self.allow_cancel)
         self.dist_dict = dist_dict
         self.penalty_per_min = penalty_per_min
         self.use_clipping = use_clipping
@@ -78,6 +84,9 @@ class AirlineEnv:
         self._plane_speed_per_min = np.array([self.plane_configs[p]["speed"] / 60 for p in self.planes])
 
         self.reset()
+
+    def action_name(self, action_idx: int) -> str:
+        return "CANCEL" if action_idx == self.cancel_action else self.planes[action_idx]
 
     def reset(self) -> tuple[tuple[float, ...], tuple[str, ...], int]:
         self.current_f_idx = 0
@@ -190,9 +199,8 @@ class AirlineEnv:
         """Returns a boolean mask of legal actions for the currently active flight."""
         times, locs, f_idx = raw_state if raw_state is not None else (self.times, self.locs, self.current_f_idx)
 
-        n_actions = len(self.planes)
         if f_idx >= len(self.flights):
-            return np.ones(n_actions, dtype=np.bool_)
+            return np.ones(self.n_actions, dtype=np.bool_)
 
         f = self.flights[f_idx]
 
@@ -206,10 +214,12 @@ class AirlineEnv:
             largest = self.plane_seats == self.plane_seats.max()
             mask[int(np.argmin(np.where(largest, delay, np.inf)))] = True
 
-        return mask
+        return np.append(mask, True) if self.allow_cancel else mask
 
     def step(self, action_idx: int) -> tuple[tuple[Any, ...], float, bool, dict]:
         f = self.flights[self.current_f_idx]
+        if action_idx == self.cancel_action:
+            return self._cancel(f)
         p_name = self.planes[action_idx]
         p_cfg = self.plane_configs[p_name]
 
@@ -280,6 +290,21 @@ class AirlineEnv:
             },
         )
 
+    def _cancel(self, f) -> tuple[tuple[Any, ...], float, bool, dict]:
+        """Cancel flight f: no plane moves, revenue is lost and every passenger is compensated."""
+        penalty = CANCEL_PENALTY_PER_PAX * float(f.get("pass", 0.0))
+        self.current_f_idx += 1
+        zero_keys = ("assignment_cost", "revenue", "delay_minutes", "delay_penalty", "capacity_slack_penalty")
+        info = {k: 0.0 for k in zero_keys} | {
+            "actual_start": f["start"],
+            "arrival_at_dest": f["start"],
+            "p_curr_loc": None,
+            "relocation_penalty": 0.0,
+            "cancel_penalty": penalty,
+        }
+        done = self.current_f_idx >= len(self.flights)
+        return (self.times, self.locs, self.current_f_idx), -penalty, done, info
+
 
 # --- STRUCTURAL BASELINE SOLVER INTERFACES ---
 class BaseSolver:
@@ -349,8 +374,8 @@ def run_unified_execution(
         f = flights[env.current_f_idx]
 
         action = solver.choose_action(state, env)
-        plane_start_loc = env.locs[action]
-        p_name = env.planes[action]
+        plane_start_loc = f["origin"] if action == env.cancel_action else env.locs[action]
+        p_name = env.action_name(action)
 
         next_raw_state, reward, done, info = env.step(action)
         flight_delay = max(0.0, info["actual_start"] - f["start"])

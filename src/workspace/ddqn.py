@@ -35,13 +35,19 @@ INSTANCE_NAME = "A01_6088570"  # any instance folder under data/
 SEED = None  # None = new schedule every run
 N = 50  # flights sampled from the instance
 P_N = 5  # planes sampled
-N_EPISODES = 500  # Double DQN training episodes
+N_EPISODES = 1000  # Double DQN training episodes
 # ============================================================================
 
-
+# maybe using vns as a disruption solver, learning from it to solve distruption mutiple times, and then check whther RL hold this knowledge?
 if __name__ == "__main__":
     instance = load_instance(INSTANCE_NAME)
     all_airports = instance[2]  # one fixed airport list, so the model's input size fits every sampled schedule
+
+    split_n = 10
+    step = len(instance[0]) // split_n
+    instance_splits = [instance[0][i * step : (i + 1) * step] for i in range(split_n)]
+    instance = (instance_splits[0], *instance[1:])
+
     flights, fleet, airports, dist_matrix = random_sample(instance, N, P_N, SEED)
 
     print_schedule_table(flights, title="PRESCHEDULE")
