@@ -161,14 +161,17 @@ SHAKES = [
 ]
 
 
-def local_search(env: AirlineEnv, plan: list[int], reward: float, n_planes: int) -> tuple[list[int], float]:
-    """VND over relocate (N1) and time-windowed swap (N2), first improvement, restart at N1 on success."""
+def local_search(
+    env: AirlineEnv, plan: list[int], reward: float, n_planes: int, frozen: int = 0
+) -> tuple[list[int], float]:
+    """VND over relocate (N1) and time-windowed swap (N2), first improvement, restart at N1 on success.
+    Flights before index `frozen` are never changed."""
     starts = [f["start"] for f in env.flights]
     improved = True
     while improved:
         improved = False
         # N1: relocate one flight
-        for i in range(len(plan)):
+        for i in range(frozen, len(plan)):
             for p in range(n_planes):
                 if p == plan[i]:
                     continue
@@ -183,7 +186,7 @@ def local_search(env: AirlineEnv, plan: list[int], reward: float, n_planes: int)
         if improved:
             continue
         # N2: swap two flights departing close in time
-        for i in range(len(plan)):
+        for i in range(frozen, len(plan)):
             for j in range(i + 1, len(plan)):
                 if starts[j] - starts[i] > SWAP_WINDOW_MIN:
                     break  # flights are sorted by start time
@@ -200,32 +203,46 @@ def local_search(env: AirlineEnv, plan: list[int], reward: float, n_planes: int)
     return plan, reward
 
 
-def vns(env: AirlineEnv, initial: list[int], time_limit_s: float, seed: int | None) -> tuple[list[int], float, list]:
-    """Basic VNS. Returns (best plan, its reward, history of (seconds, reward, neighbourhood) improvements)."""
+def vns(
+    env: AirlineEnv,
+    initial: list[int],
+    time_limit_s: float,
+    seed: int | None,
+    frozen: int = 0,
+    verbose: bool = True,
+    patience: int | None = None,
+) -> tuple[list[int], float, list]:
+    """Basic VNS. Returns (best plan, its reward, history of (seconds, reward, neighbourhood) improvements).
+    frozen: flights before this index keep their assignment from `initial` (DAgger re-planning).
+    patience: stop after this many shake + local-search iterations in a row without improvement
+    (None = always use the full time budget; the budget stays the upper limit either way)."""
+    log = print if verbose else (lambda *a, **k: None)
     rng = random.Random(seed)
     n_planes = env.n_actions  # includes the cancel action when enabled
     t0 = time.time()
 
-    best, best_reward = local_search(env, initial, plan_reward(env, initial), n_planes)
+    best, best_reward = local_search(env, initial, plan_reward(env, initial), n_planes, frozen)
     history = [(time.time() - t0, best_reward, "initial + local search")]
-    print(f"  {history[0][0]:6.1f}s  {best_reward:>14,.2f}  greedy plan after local search")
+    log(f"  {history[0][0]:6.1f}s  {best_reward:>14,.2f}  greedy plan after local search")
 
-    iteration = 0
-    while time.time() - t0 < time_limit_s:
+    iteration = stall = 0
+    while time.time() - t0 < time_limit_s and (patience is None or stall < patience):
         k = 0
         while k < len(SHAKES) and time.time() - t0 < time_limit_s:
             iteration += 1
+            stall += 1
             name, shake = SHAKES[k]
             candidate = shake(best, n_planes, rng)
-            candidate, candidate_reward = local_search(env, candidate, plan_reward(env, candidate), n_planes)
+            candidate[:frozen] = best[:frozen]  # decided flights stay fixed
+            candidate, candidate_reward = local_search(env, candidate, plan_reward(env, candidate), n_planes, frozen)
             if candidate_reward > best_reward + 1e-6:
                 best, best_reward = candidate, candidate_reward
                 history.append((time.time() - t0, best_reward, name))
-                print(f"  {history[-1][0]:6.1f}s  {best_reward:>14,.2f}  improved via {name} (iteration {iteration})")
-                k = 0
+                log(f"  {history[-1][0]:6.1f}s  {best_reward:>14,.2f}  improved via {name} (iteration {iteration})")
+                k = stall = 0
             else:
                 k += 1
-    print(f"  VNS finished: {iteration} shake + local-search iterations in {time.time() - t0:.1f}s")
+    log(f"  VNS finished: {iteration} shake + local-search iterations in {time.time() - t0:.1f}s")
     return best, best_reward, history
 
 

@@ -57,6 +57,8 @@ def initialize_agent(env, agent_cls, hyperparams) -> Any:
         use_expert_bias=bool(hyperparams.get("use_expert_bias", False)),
         expert_bias_weight=float(hyperparams.get("expert_bias_weight", 0.1)),
         use_action_masking=bool(hyperparams.get("use_action_masking", True)),
+        n_workers=len(env.planes),
+        worker_dim=env.worker_dim if hyperparams.get("per_worker_head", True) else None,
     )
 
 
@@ -67,25 +69,50 @@ def reset_agent_exploration(agent, n_episodes: int, hyperparams: dict):
     agent.epsilon_decay = (min_eps / init_eps) ** (1.0 / int(n_episodes * (2 / 3)))
 
 
-def train_dqn_episode(agent, env, expert_plan: list[int] | None = None) -> float:
+def train_dqn_episode(agent, env, expert_plan: list[int] | None = None, dagger: dict | None = None) -> float:
     """Executes a single continuous experience collection phase episode loop step.
 
     With expert_plan (plan[i] = plane index for flight i) this is a demonstration episode: the agent
     flies the expert's plan and every transition is stored with its expert label. Otherwise the agent
     acts epsilon-greedy and transitions get expert label -1 (no imitation loss for them).
 
-    Alternatives considered (not implemented):
-      A. Hint while on-plan: label the agent's own episodes with expert_plan[i] until its first
-         deviation, -1 after (the plan is stale once the fleet state differs from the plan's).
-      C. DAgger-style: after a deviation, re-solve the remaining flights from the current fleet
-         state and label with that (always-correct labels, but one solve per deviation).
+    With expert_plan and dagger={"vns_s": .., "max_resolves": ..} this is a DAgger episode (Ross, Gordon &
+    Bagnell 2011): the agent follows its own greedy policy (no random exploration, as in DAgger), and every
+    state it visits is labelled with the expert's choice there. When the agent leaves the current expert
+    plan, VNS re-plans the remaining flights with the agent's choices so far frozen. After max_resolves
+    re-plans, a further deviation ends labelling for that episode (label -1): the last plan no longer
+    describes the state the agent is in, so its labels would be wrong.
     """
     state_tuple = env.get_vector_state(env.reset())
     action_mask = env.get_action_mask() if agent.use_action_masking else None
     done, episode_reward, scale = False, 0.0, RL_TRAINING_CONFIG["dqn_reward_scale"]
+    if dagger is not None:
+        plan, taken, resolves, labelled = list(expert_plan), [], 0, True
 
     while not done:
-        if expert_plan is not None:
+        if dagger is not None:
+            i = env.current_f_idx
+            expert_action = plan[i] if labelled else -1  # expert's choice in the state the agent is actually in
+            action = agent.choose_action(state_tuple, action_mask=action_mask, use_epsilon=False)
+            taken.append(action)
+            if labelled and action != expert_action:  # left the expert's plan
+                if resolves < dagger["max_resolves"]:  # re-plan the rest from where the agent is
+                    plan, _, _ = vns(
+                        env,
+                        taken + plan[i + 1 :],
+                        dagger["vns_s"],
+                        None,
+                        frozen=i + 1,
+                        verbose=False,
+                        patience=dagger.get("patience"),
+                    )
+                    resolves += 1
+                    env.reset()  # VNS evaluates plans on env: restore the agent's position
+                    for a in taken[:-1]:
+                        env.step(a)
+                else:
+                    labelled = False  # plan is stale from here on: no labels rather than wrong ones
+        elif expert_plan is not None:
             action = expert_action = expert_plan[env.current_f_idx]
         else:
             expert_action = -1
@@ -247,3 +274,30 @@ def train_double_dqn_on_schedule(
         verbose=True,
     )
     return agent, scores
+
+
+def train_on_instances(
+    agent, instances, n_episodes: int, demo_every: int, rng, log_every: int = 100, dagger: dict | None = None
+) -> list[float]:
+    """Each episode runs on a random (env, expert_plan) from `instances`; every demo_every-th one replays its
+    expert plan. The others are the agent's own: unlabelled (behaviour cloning) or, with dagger=
+    {"vns_s", "max_resolves"}, DAgger-labelled. All envs must share the state size."""
+    reset_agent_exploration(agent, n_episodes, {"init_epsilon": agent.epsilon, "min_epsilon": agent.min_epsilon})
+    scores, t0 = [], time.time()
+    for ep in range(1, n_episodes + 1):
+        env, expert_plan = instances[rng.randrange(len(instances))]
+        demo = agent.use_expert_bias and (ep - 1) % demo_every == 0
+        if demo:
+            episode_reward = train_dqn_episode(agent, env, expert_plan)
+        elif dagger and agent.use_expert_bias:
+            episode_reward = train_dqn_episode(agent, env, expert_plan, dagger)
+        else:
+            episode_reward = train_dqn_episode(agent, env)
+        if not demo:
+            scores.append(episode_reward)
+        if ep % log_every == 0:
+            logger.info(
+                f"  ep {ep:>5}/{n_episodes} | eps {agent.epsilon:.3f} | "
+                f"avg reward (last {log_every}) {np.mean(scores[-log_every:]):>12,.0f} | {time.time() - t0:.0f}s"
+            )
+    return scores

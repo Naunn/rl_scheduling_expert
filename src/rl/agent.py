@@ -19,9 +19,12 @@ class AttentionPoolingQNetwork(nn.Module):
         hidden_dim=128,
         n_actions=3,
         use_attention=True,
+        n_workers=None,  # set with worker_dim: one shared scorer per worker instead of a fixed output head
+        worker_dim=None,
     ):
         super().__init__()
         self.use_attention = bool(use_attention)
+        self.n_workers, self.worker_dim = n_workers, worker_dim
 
         # The 'Phi' network: Processes each individual flights features independently
         self.flight_encoder = nn.Sequential(
@@ -51,6 +54,20 @@ class AttentionPoolingQNetwork(nn.Module):
             nn.ReLU(),
             nn.Linear(hidden_dim, n_actions),
         )
+
+        # Per-worker head: fleet_state = [worker_0 .. worker_{P-1} blocks | tail]. Q(s, k) = f(context, worker_k)
+        # with f shared by all workers, so workers are scored by their features, not by their index.
+        if n_workers and worker_dim:
+            self.final_layers = None
+            tail_dim = fleet_dim - n_workers * worker_dim
+            self.context_layers = nn.Sequential(
+                nn.Linear(final_input_dim - fleet_dim + tail_dim, hidden_dim), nn.ReLU()
+            )
+            self.worker_head = nn.Sequential(
+                nn.Linear(hidden_dim + worker_dim, hidden_dim), nn.ReLU(), nn.Linear(hidden_dim, 1)
+            )
+            n_extra = n_actions - n_workers  # e.g. the cancel action, scored from the context alone
+            self.extra_head = nn.Linear(hidden_dim, n_extra) if n_extra > 0 else None
 
     def forward(self, fleet_state, flight_matrix):
         # Enforce batch tracking dimensions if single items are passed
@@ -94,7 +111,15 @@ class AttentionPoolingQNetwork(nn.Module):
             combined_features = torch.cat([context, fleet_state], dim=1)
 
         # Map projections to Q-values per plane asset
-        return self.final_layers(combined_features)
+        if self.final_layers is not None:
+            return self.final_layers(combined_features)
+        split = self.n_workers * self.worker_dim
+        pooled = combined_features[:, : -fleet_state.shape[1]]
+        g = self.context_layers(torch.cat([pooled, fleet_state[:, split:]], dim=1))
+        workers = fleet_state[:, :split].reshape(-1, self.n_workers, self.worker_dim)
+        g_rep = g.unsqueeze(1).expand(-1, self.n_workers, -1)
+        q = self.worker_head(torch.cat([g_rep, workers], dim=-1)).squeeze(-1)
+        return q if self.extra_head is None else torch.cat([q, self.extra_head(g)], dim=1)
 
 
 class ReplayBuffer:
@@ -204,6 +229,8 @@ class DQNAgent:
         use_expert_bias=True,
         expert_bias_weight=0.1,
         use_action_masking=True,
+        n_workers=None,
+        worker_dim=None,
     ):
         self.fleet_dim = fleet_dim
         self.flight_feature_dim = flight_feature_dim
@@ -227,6 +254,8 @@ class DQNAgent:
             hidden_dim=hidden_dim,
             n_actions=n_actions,
             use_attention=use_attention,
+            n_workers=n_workers,
+            worker_dim=worker_dim,
         ).to(self.device)
 
         self.target_net = AttentionPoolingQNetwork(
@@ -235,6 +264,8 @@ class DQNAgent:
             hidden_dim=hidden_dim,
             n_actions=n_actions,
             use_attention=use_attention,
+            n_workers=n_workers,
+            worker_dim=worker_dim,
         ).to(self.device)
         self.target_net.load_state_dict(self.policy_net.state_dict())
         self.target_net.eval()
@@ -247,7 +278,12 @@ class DQNAgent:
         else:
             self.imitation_loss_fn = None
 
-        self.memory = ReplayBuffer(capacity=20000, alpha=0.4, beta=0.4, beta_increment=5e-5)
+        self.memory = ReplayBuffer(
+            capacity=100000,  # holds every expert demo (300 disruptions x 50 steps) + own episodes
+            alpha=0.4,
+            beta=0.4,
+            beta_increment=5e-5,
+        )
         self.scaler = GradScaler("cuda", enabled=self.use_amp)
 
     def _to_device_tensor(self, value, dtype=torch.float32):

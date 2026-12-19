@@ -63,8 +63,8 @@ AGENT_VARIANT_OVERRIDES: dict[str, dict[str, Any]] = {
 # Severity parameters for the synthetic disruptions injected during disruption-recovery training.
 DISRUPTION_ACTIONS_CONFIG: dict[str, Any] = {
     "delay_count_fraction": 1 / 3,  # fraction of flights delayed, e.g. N // 3
-    "delay_min_minutes": 60,
-    "delay_max_minutes": 180,
+    "delay_min_minutes": 10,
+    "delay_max_minutes": 60,
     "replace_airport_field": "origin",
     "replace_airport_method": "closest",
 }

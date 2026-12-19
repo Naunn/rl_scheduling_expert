@@ -15,6 +15,9 @@ RELOCATION_PENALTY_PER_KM = 0.05
 DELAY_PENALTY_CAP = 20000.0  # per-flight delay penalty cap when use_clipping
 REWARD_FLOOR = -30000.0  # per-flight reward floor when use_clipping
 CANCEL_PENALTY_PER_PAX = 250.0  # passenger compensation for a cancelled flight (its revenue is lost too)
+# Fixed cost of any cancellation. = |REWARD_FLOOR| so cancelling is never better than flying the flight itself:
+# it only wins when flying it would cause more knock-on damage to later flights (a real necessity).
+CANCEL_FIXED_PENALTY = -REWARD_FLOOR
 
 
 def capacity_slack_penalty(flight: dict, seats: float) -> float:
@@ -38,8 +41,10 @@ class AirlineEnv:
         use_clipping=True,
         flight_window_size=16,
         allow_cancel=None,  # None -> REWARD_CONFIG["allow_cancel"]
+        incumbent_plan=None,  # current plan being repaired (e.g. the stale plan); shown per worker, None = no plan
     ):
         self.flights = flights
+        self.incumbent_plan = incumbent_plan
         self.plane_configs = plane_configs
         self.planes = list(plane_configs.keys())
         self.allow_cancel = REWARD_CONFIG.get("allow_cancel", False) if allow_cancel is None else allow_cancel
@@ -66,6 +71,7 @@ class AirlineEnv:
         self.cities = sorted(set(cities) | set(plane_starts))
         self.city_to_idx = {city: i for i, city in enumerate(self.cities)}
         self.num_cities = len(self.cities)
+        self.worker_dim = 1 + self.num_cities + 8  # size of one plane's block in the fleet vector
 
         # Pre-build structural identity mapping matrices for ultra-fast one-hot vector lookups
         self.city_one_hot_eye = np.eye(self.num_cities, dtype=np.float32)  # identity matrix
@@ -151,6 +157,9 @@ class AirlineEnv:
                 )
             else:
                 fleet_list.extend([0.0, 0.0])
+            # 1 if the incumbent plan gives the current flight to this worker ("keep" is then an easy default)
+            inc = self.incumbent_plan
+            fleet_list.append(1.0 if active_f and inc is not None and inc[f_idx] == idx else 0.0)
 
         fleet_list.append(float(f_idx) / max(1, len(self.flights) - 1))
 
@@ -193,7 +202,7 @@ class AirlineEnv:
 
     def get_state_dim(self) -> tuple[int, int]:
         """Tracks input dimensions to guide neural sequence structural layer sizes."""
-        return (len(self.planes) * (1 + self.num_cities + 7) + 1 + 4, 4)
+        return (len(self.planes) * self.worker_dim + 1 + 4, 4)
 
     def get_action_mask(self, raw_state=None) -> np.ndarray:
         """Returns a boolean mask of legal actions for the currently active flight."""
@@ -292,7 +301,7 @@ class AirlineEnv:
 
     def _cancel(self, f) -> tuple[tuple[Any, ...], float, bool, dict]:
         """Cancel flight f: no plane moves, revenue is lost and every passenger is compensated."""
-        penalty = CANCEL_PENALTY_PER_PAX * float(f.get("pass", 0.0))
+        penalty = CANCEL_FIXED_PENALTY + CANCEL_PENALTY_PER_PAX * float(f.get("pass", 0.0))
         self.current_f_idx += 1
         zero_keys = ("assignment_cost", "revenue", "delay_minutes", "delay_penalty", "capacity_slack_penalty")
         info = {k: 0.0 for k in zero_keys} | {
@@ -318,18 +327,16 @@ class RandomSolver(BaseSolver):
 
 
 class ClosestPlaneGreedySolver(BaseSolver):
-    """Assigns the craft that minimizes delay and relocation, strictly prioritizing sufficient passenger capacity."""
+    """Assigns the plane with the best immediate env reward (the objective VNS and the DDQN are scored on).
+    Never cancels. One step ahead only: it does not see that taking a plane now leaves it busy later."""
 
     def choose_action(self, state, env: AirlineEnv) -> int:
-        f = env.flights[env.current_f_idx]
-        reloc_dist, actual_start = env.relocation_estimates(env.times, env.locs, f)
-        waste = (actual_start - f["start"]) + reloc_dist / 100.0
-
-        # Least-waste plane among those with enough seats; if none has enough, least-waste overall.
-        capable = env.plane_seats >= float(f.get("pass", 1))
-        if capable.any():
-            waste = np.where(capable, waste, np.inf)
-        return int(np.argmin(waste))
+        saved = (env.times, env.locs, env.used_planes, env.current_f_idx)
+        rewards = []
+        for p in range(len(env.planes)):
+            rewards.append(env.step(p)[1])
+            env.times, env.locs, env.used_planes, env.current_f_idx = saved
+        return int(np.argmax(rewards))
 
 
 class DQNSolver(BaseSolver):
