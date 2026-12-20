@@ -1,8 +1,7 @@
 """Non-learning reference solvers ("baselines") the RL agents are compared against.
 
 - `optimal.OptimalBaselineSolver`: the optimal baseline -- an exact model of AirlineEnv's reward,
-  solved by Gurobi (`gurobi_solver.py`, `uv sync --extra gurobi`) or CPLEX (`cplex_solver.py`,
-  `uv sync --extra cplex`), chosen with config.BASELINE_SOLVER_CONFIG["solver"]. Verify it with
+  solved by Gurobi (`gurobi.py`, needs a Gurobi license). Verify it with
   `python -m src.utils.verify`.
 - Random and greedy baselines live next to the environment: src.utils.envs.RandomSolver and
   ClosestPlaneGreedySolver.

@@ -1,9 +1,8 @@
 """Checks that the optimal baseline is (1) aligned with AirlineEnv and (2) truly optimal.
 
     python -m src.utils.verify                         # configured solver, 20 cases
-    python -m src.utils.verify --solver both           # CPLEX and Gurobi, cross-checked
     python -m src.utils.verify --cases 50 --flights 7 --planes 2
-    python -m src.utils.verify --solver both --flights 12 --planes 3 --skip-brute-force
+    python -m src.utils.verify --flights 12 --planes 3 --skip-brute-force
 
 For each case it builds a small schedule (cycling through sample / random / trap, clipping on and
 off, and every 4th case with shrunken planes so under-capacity assignments happen), then for each
@@ -15,11 +14,10 @@ selected solver:
 2. Optimality: tries EVERY possible plane-per-flight assignment (planes ** flights of them) in the
    real AirlineEnv and takes the best total reward. The solver's plan scoring the same as the best
    of all assignments means no assignment beats it.
-3. With --solver both: CPLEX and Gurobi, two independent solvers, must reach the same optimum.
 
 Check 2 uses only the environment, never a solver, so it is an independent referee -- but it only
 scales to small cases (3 planes x 7 flights = 2187 assignments). --skip-brute-force drops it for
-larger cases; checks 1 and 3 still apply there. A case where a solver returns no (proven) solution
+larger cases; check 1 still applies there. A case where a solver returns no (proven) solution
 is reported as "solver failed" (experiments retry those with a new schedule).
 """
 

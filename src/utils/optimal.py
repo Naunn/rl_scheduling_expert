@@ -1,6 +1,6 @@
 """Solver-independent core of the optimal baseline: an exact model of AirlineEnv's reward.
 
-The model (implemented once per solver API, in cplex_solver.py and gurobi_solver.py) finds the
+The model (implemented in src/experts/gurobi.py) finds the
 plane assignment that maximizes the environment's total reward for a schedule, with the reward
 rules mirrored from AirlineEnv.step() term by term:
 
@@ -53,7 +53,6 @@ STEP_COST_CAP = -REWARD_FLOOR  # the env's per-flight reward floor, as a cap on 
 # solver name -> (module, function, display name); modules are imported only when used, so each
 # solver's package is needed only if that solver is selected.
 SOLVERS = {
-    "cplex": ("src.experts.cplex", "solve_with_cplex", "CPLEX"),
     "gurobi": ("src.experts.gurobi", "solve_with_gurobi", "Gurobi"),
 }
 

@@ -8,8 +8,8 @@ import time
 import pandas as pd
 
 from src.config import DISRUPTION_ACTIONS_CONFIG, REWARD_CONFIG
+from src.experts.vns import plan_reward, policy_plan, vns
 from src.rl.env import AirlineEnv, ClosestPlaneGreedySolver, DQNSolver
-from src.workspace.vns import plan_reward, policy_plan, vns
 
 
 def disrupt(flights: list[dict], plan: list[int], rng, frac: float, lo: float, hi: float):

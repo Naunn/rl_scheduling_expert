@@ -8,7 +8,7 @@ import numpy as np
 from src.config import REWARD_CONFIG
 from src.utils.logging import log_subsection, logger
 
-# Reward-function constants. The exact CPLEX model (src/workspace/cplex.py) imports these, so any
+# Reward-function constants. The exact Gurobi model (src/experts/gurobi.py) imports these, so any
 # change here is automatically reflected there.
 DEFAULT_DIST_KM = 500.0  # distance assumed for airport pairs missing from dist_dict
 RELOCATION_PENALTY_PER_KM = 0.05

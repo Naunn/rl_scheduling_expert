@@ -23,8 +23,6 @@ dev = [
     "ipykernel>=7.4.0",
 ]
 milp = [
-    "cplex>=22.2.0.1",
-    "docplex>=2.32.264",
     "gurobipy>=12.0",
 ]
 

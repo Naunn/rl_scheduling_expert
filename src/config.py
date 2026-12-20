@@ -71,7 +71,7 @@ DISRUPTION_ACTIONS_CONFIG: dict[str, Any] = {
 
 RL_TRAINING_CONFIG: dict[str, Any] = {
     "dqn_reward_scale": 0.001,
-    "expert": "vns",  # schedule replayed in demo episodes: "greedy" | "vns" | "optimal" (Gurobi/CPLEX)
+    "expert": "vns",  # schedule replayed in demo episodes: "greedy" | "vns" | "optimal" (Gurobi)
     "expert_demo_every": 5,  # with use_expert_bias, every 5th episode replays the VNS plan
 }
 
@@ -80,7 +80,7 @@ REWARD_CONFIG: dict[str, Any] = {
     "eval_use_clipping": True,
     "final_eval_use_clipping": True,
     "penalty_per_min": 150,
-    # Extra action index len(planes) = cancel the flight (AirlineEnv). Gurobi/CPLEX don't model it.
+    # Extra action index len(planes) = cancel the flight (AirlineEnv). Gurobi doesn't model it.
     "allow_cancel": True,
 }
 
@@ -96,7 +96,7 @@ RUNS_DIR: str = "runs"
 
 # Optimal baseline (src/baselines/), used when an experiment sets INCLUDE_OPTIMAL_BASELINE.
 BASELINE_SOLVER_CONFIG: dict[str, Any] = {
-    # "gurobi" (`uv sync --extra gurobi` + a Gurobi license) or "cplex" (`uv sync --extra cplex`).
+    # only "gurobi" (needs a Gurobi license)
     "solver": "gurobi",
     # Max seconds per schedule. Small schedules (~10 flights) are proven optimal in about a second;
     # ~20 flights x 3 planes can need far longer than any reasonable limit.

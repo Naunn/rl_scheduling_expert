@@ -13,11 +13,11 @@ from src.config import (
     MODEL_TRAINING_PARAMS,
     RL_TRAINING_CONFIG,
 )
+from src.experts.vns import VNS_TIME_LIMIT_S, plan_reward, policy_plan, vns
 from src.rl.agent import DoubleDQNAgent
 from src.rl.env import AirlineEnv, ClosestPlaneGreedySolver
 from src.utils.logging import log_checkpoint, log_early_stop, log_progress, logger
 from src.utils.optimal import OptimalBaselineSolver
-from src.workspace.vns import VNS_TIME_LIMIT_S, plan_reward, policy_plan, vns
 
 
 def get_model_filename(

@@ -1,6 +1,6 @@
 """Variable Neighbourhood Search (VNS) for the aircraft assignment problem, evaluated in AirlineEnv.
 
-    python -m src.workspace.vns
+    python -m src.experts.vns
 
 A plan is a list `plan[i] = index of the plane flying flights[i]`. Every plan is scored by replaying
 it through the real AirlineEnv (total reward), so VNS optimizes exactly what the RL agents and the
